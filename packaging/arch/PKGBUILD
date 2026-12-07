@@ -1,6 +1,6 @@
 # Maintainer: Jerome Cooper <288152892+Jerome-Cooper@users.noreply.github.com>
 pkgname=desktop-pad
-pkgver=1.0.0
+pkgver=1.0.1
 pkgrel=1
 pkgdesc="Use a game controller as mouse and keyboard on the desktop, with a spiral on-screen keyboard"
 arch=('any')

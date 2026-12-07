@@ -136,7 +136,8 @@ def _draw_field(cr, cx, cy, state, field, upper, sans, mono):
     cr.move_to(x0 + 14, ty)
     cr.show_text(text[start:start + cols])
     cr.set_source_rgba(*ACCENT, 1)
-    cr.rectangle(x0 + 14 + (caret - start) * cw - 1, ty - 19, 2.5, 25)
+    cx_caret = cr.text_extents(text[start:caret]).x_advance
+    cr.rectangle(x0 + 14 + cx_caret - 1, ty - 19, 2.5, 25)
     cr.fill()
 
 

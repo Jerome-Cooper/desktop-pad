@@ -49,9 +49,25 @@ jobs:
           $p = Start-Process dist\desktop-pad\desktop-pad.exe -ArgumentList '--selftest', "$PWD\frame-win.png" -Wait -PassThru
           if ($p.ExitCode -ne 0) { Get-Content "$env:LOCALAPPDATA\desktop-pad\overlay.log" -ErrorAction SilentlyContinue; throw "selftest exit $($p.ExitCode)" }
           if (-not (Test-Path frame-win.png)) { throw 'selftest did not render a frame' }
+      - name: Test the installer (install, selftest, uninstall)
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\desktop-pad-setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/TASKS=' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "setup exit $($p.ExitCode)" }
+          $app = "$env:LOCALAPPDATA\Programs\desktop-pad"
+          if (-not (Test-Path "$app\desktop-pad.exe")) { throw 'not installed' }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\desktop-pad.lnk")) { throw 'no Start menu entry' }
+          if (-not (Test-Path "$env:APPDATA\desktop-pad\config.toml")) { throw 'config not written' }
+          $p = Start-Process "$app\desktop-pad.exe" -ArgumentList '--selftest', "$PWD\frame-installed.png" -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or -not (Test-Path frame-installed.png)) { throw 'installed selftest failed' }
+          $p = Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait -PassThru
+          Start-Sleep 3
+          if (Test-Path "$app\desktop-pad.exe") { throw 'uninstall left the app behind' }
+          Write-Host 'installer ok'
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-pad-windows-x64
           path: |
+            dist/desktop-pad-setup.exe
             dist/desktop-pad-windows-x64.zip
             frame-win.png

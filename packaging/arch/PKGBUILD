@@ -1,6 +1,6 @@
 # Maintainer: Jerome Cooper <288152892+Jerome-Cooper@users.noreply.github.com>
 pkgname=desktop-pad
-pkgver=1.0.1
+pkgver=1.0.2
 pkgrel=1
 pkgdesc="Use a game controller as mouse and keyboard on the desktop, with a spiral on-screen keyboard"
 arch=('any')
@@ -13,7 +13,7 @@ optdepends=('libnotify: desktop notifications'
             'gamepad-osk: grid on-screen keyboard on R3')
 install=desktop-pad.install
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('9731b4ffff93a63a26ee076a336f206948a736ba57cadcb93a27dbcd881d00c7')
+sha256sums=('27d39fb7184ab2c449324164a38a61eec3b3a491b022f69cfb62801a64015dcb')
 
 build() {
   cd "$pkgname-$pkgver"

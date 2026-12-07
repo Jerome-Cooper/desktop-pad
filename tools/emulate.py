@@ -202,12 +202,30 @@ def check(keys):
     return bad
 
 
+def desktop_pad_running():
+    """A running desktop-pad would turn the fake button presses into real clicks/keys."""
+    for p in evdev.list_devices():
+        try:
+            d = evdev.InputDevice(p)
+        except OSError:
+            continue
+        name = d.name
+        d.close()
+        if name == "Desktop Pad Keyboard":
+            return True
+    return False
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", nargs="*", metavar="PROFILE", help="test profiles (default: all)")
     ap.add_argument("--hold", metavar="PROFILE", help="create one fake pad and keep it until Ctrl+C")
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--force", action="store_true", help="run --check even though desktop-pad is running")
     a = ap.parse_args()
+    if not a.list and not a.hold and not a.force and desktop_pad_running():
+        sys.exit("desktop-pad is running: its virtual keyboard/mouse would act on the fake presses.\n"
+                 "Stop it first (systemctl --user stop desktop-pad) or pass --force.")
     if a.list:
         print("\n".join(PROFILES))
     elif a.hold:

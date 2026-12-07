@@ -1,0 +1,26 @@
+pkgbase = desktop-pad
+	pkgdesc = Use a game controller as mouse and keyboard on the desktop, with a spiral on-screen keyboard
+	pkgver = 1.0.1
+	pkgrel = 1
+	url = https://github.com/Jerome-Cooper/desktop-pad
+	install = desktop-pad.install
+	arch = any
+	license = MIT
+	makedepends = python-build
+	makedepends = python-installer
+	makedepends = python-setuptools
+	makedepends = python-wheel
+	depends = python
+	depends = python-evdev
+	depends = python-gobject
+	depends = python-cairo
+	depends = gtk4
+	depends = gtk4-layer-shell
+	depends = sdl2
+	depends = at-spi2-core
+	optdepends = libnotify: desktop notifications
+	optdepends = gamepad-osk: grid on-screen keyboard on R3
+	source = desktop-pad-1.0.1.tar.gz::https://github.com/Jerome-Cooper/desktop-pad/archive/refs/tags/v1.0.1.tar.gz
+	sha256sums = 9731b4ffff93a63a26ee076a336f206948a736ba57cadcb93a27dbcd881d00c7
+
+pkgname = desktop-pad

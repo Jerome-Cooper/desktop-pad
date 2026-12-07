@@ -1,0 +1,31 @@
+# Maintainer: Jerome Cooper <288152892+Jerome-Cooper@users.noreply.github.com>
+pkgname=desktop-pad
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Use a game controller as mouse and keyboard on the desktop, with a spiral on-screen keyboard"
+arch=('any')
+url="https://github.com/Jerome-Cooper/desktop-pad"
+license=('MIT')
+depends=('python' 'python-evdev' 'python-gobject' 'python-cairo' 'gtk4' 'gtk4-layer-shell'
+         'sdl2' 'at-spi2-core')
+makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
+optdepends=('libnotify: desktop notifications'
+            'gamepad-osk: grid on-screen keyboard on R3')
+install=desktop-pad.install
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "$pkgname-$pkgver"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm644 packaging/linux/desktop-pad.service "$pkgdir/usr/lib/systemd/user/desktop-pad.service"
+  install -Dm644 packaging/linux/60-desktop-pad.rules "$pkgdir/usr/lib/udev/rules.d/60-desktop-pad.rules"
+  install -Dm644 packaging/linux/desktop-pad-uinput.conf "$pkgdir/usr/lib/modules-load.d/desktop-pad.conf"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

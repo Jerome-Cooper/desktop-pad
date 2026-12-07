@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "desktop-pad"
+dynamic = ["version"]
+description = "Use a game controller as mouse and keyboard on your desktop, with a spiral on-screen keyboard"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "desktop_pad/data/LICENSE-gamecontrollerdb.txt"]
+requires-python = ">=3.10"
+authors = [{name = "Jerome Cooper"}]
+keywords = ["gamepad", "controller", "mouse", "keyboard", "on-screen keyboard", "accessibility", "couch"]
+classifiers = [
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
+    "Topic :: Desktop Environment",
+]
+dependencies = [
+    "evdev; sys_platform == 'linux'",
+    "tomli; python_version < '3.11'",
+    "pycairo; sys_platform == 'win32'",
+    "uiautomation; sys_platform == 'win32'",
+]
+# Linux also needs these from your distribution (the installer adds them):
+# PyGObject + GTK 4 + gtk4-layer-shell (overlay), pycairo, SDL2, at-spi2-core.
+
+[project.urls]
+Homepage = "https://github.com/Jerome-Cooper/desktop-pad"
+Issues = "https://github.com/Jerome-Cooper/desktop-pad/issues"
+
+[project.scripts]
+desktop-pad = "desktop_pad.cli:main"
+
+[tool.setuptools]
+packages = ["desktop_pad", "desktop_pad.data"]
+
+[tool.setuptools.package-data]
+"desktop_pad.data" = ["*.txt"]
+
+[tool.setuptools.dynamic]
+version = {attr = "desktop_pad.__version__"}

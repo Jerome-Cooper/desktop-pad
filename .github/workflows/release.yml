@@ -1,0 +1,29 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Windows app
+        shell: pwsh
+        run: ./packaging/windows/build.ps1
+      - name: Self-test
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\desktop-pad\desktop-pad.exe -ArgumentList '--selftest', "$PWD\frame-win.png" -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or -not (Test-Path frame-win.png)) { throw 'selftest failed' }
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/desktop-pad-windows-x64.zip
+          generate_release_notes: true

@@ -1,0 +1,3 @@
+# desktop-pad: let the logged-in user create the virtual mouse/keyboard.
+# (Controllers themselves are already accessible to the seat user via uaccess.)
+KERNEL=="uinput", SUBSYSTEM=="misc", OPTIONS+="static_node=uinput", TAG+="uaccess"

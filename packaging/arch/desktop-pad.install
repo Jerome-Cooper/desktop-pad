@@ -1,0 +1,12 @@
+post_install() {
+  modprobe uinput 2>/dev/null || true
+  udevadm control --reload 2>/dev/null || true
+  udevadm trigger --subsystem-match=misc --sysname-match=uinput 2>/dev/null || true
+  echo ":: Start desktop-pad now and at every login:"
+  echo "     systemctl --user enable --now desktop-pad"
+}
+
+post_upgrade() {
+  post_install
+  echo ":: Restart it to use the new version: systemctl --user restart desktop-pad"
+}

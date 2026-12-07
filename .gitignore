@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+build/
+dist/
+*.egg-info/
+venv/
+.venv/
+sdl/
+SDL2-*.zip
+*.png
+!docs/*.png

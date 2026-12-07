@@ -27,7 +27,14 @@ once, and starts desktop-pad now and at every login. **Turn on your controller a
 
 ### Arch Linux (package)
 
-A `PKGBUILD` lives in [`packaging/arch`](packaging/arch):
+Install the ready-built package from the latest release:
+
+```sh
+sudo pacman -U https://github.com/Jerome-Cooper/desktop-pad/releases/download/v1.0.2/desktop-pad-1.0.2-1-any.pkg.tar.zst
+systemctl --user enable --now desktop-pad
+```
+
+Or build it yourself from the `PKGBUILD` in [`packaging/arch`](packaging/arch) (an AUR package is coming):
 
 ```sh
 git clone https://github.com/Jerome-Cooper/desktop-pad && cd desktop-pad/packaging/arch

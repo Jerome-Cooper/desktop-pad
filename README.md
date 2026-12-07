@@ -6,6 +6,8 @@ Lean back on the couch and drive your whole PC with an Xbox, PlayStation, Switch
 mouse with the stick, click with the face buttons, scroll, switch windows, and type into any app with an
 arcade-style spiral keyboard. Works on **Linux** (Wayland and X11) and **Windows** (beta).
 
+<p align="center"><img src="docs/icon.png" alt="" width="72"></p>
+
 <p align="center"><img src="docs/demo.gif" alt="Spinning the stick to type hello on the spiral keyboard" width="420"></p>
 
 Inspired by Controller Companion, which is Windows-only.
@@ -33,15 +35,22 @@ makepkg -si
 systemctl --user enable --now desktop-pad
 ```
 
-### Windows 10 / 11 (beta, one line)
+### Windows 10 / 11 (beta)
 
-Open **PowerShell** (no admin needed) and run:
+**[Download desktop-pad-setup.exe](https://github.com/Jerome-Cooper/desktop-pad/releases/latest/download/desktop-pad-setup.exe)**
+and run it. No administrator rights are needed. It adds desktop-pad to the Start menu, starts it when you sign in
+(you can untick that), and can be removed from *Settings → Apps*.
+
+The installer is not code-signed yet, so Windows SmartScreen may say "Windows protected your PC": click
+**More info → Run anyway**.
+
+Prefer the command line? This does the same from **PowerShell**:
 
 ```powershell
 irm https://raw.githubusercontent.com/Jerome-Cooper/desktop-pad/main/install.ps1 | iex
 ```
 
-It downloads the latest release, starts it, and adds it to your Startup folder.
+A portable zip (no install) is also on the [Releases page](https://github.com/Jerome-Cooper/desktop-pad/releases/latest).
 Windows support is new: please [open an issue](https://github.com/Jerome-Cooper/desktop-pad/issues) if something
 misbehaves.
 
@@ -186,7 +195,7 @@ Linux:
 curl -fsSL https://raw.githubusercontent.com/Jerome-Cooper/desktop-pad/main/install.sh | sh -s -- --uninstall
 ```
 
-Windows (PowerShell):
+Windows: *Settings → Apps → desktop-pad → Uninstall* if you used the setup exe, or in PowerShell:
 
 ```powershell
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Jerome-Cooper/desktop-pad/main/install.ps1))) -Uninstall

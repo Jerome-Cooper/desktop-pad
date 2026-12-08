@@ -117,7 +117,8 @@ jobs:
           cp PKGBUILD .SRCINFO desktop-pad.install ../out/
           cp "desktop-pad-$VERSION-1-any.pkg.tar.zst" ../out/
           cp "desktop-pad-$VERSION-1-any.pkg.tar.zst" ../out/desktop-pad-latest-any.pkg.tar.zst
-          tar -tf ../out/desktop-pad-latest-any.pkg.tar.zst | grep -q '^usr/bin/desktop-pad$'
+          tar -tf ../out/desktop-pad-latest-any.pkg.tar.zst > ../files.txt
+          grep -qx 'usr/bin/desktop-pad' ../files.txt
       - uses: actions/upload-artifact@v4
         with:
           name: arch

@@ -1,0 +1,73 @@
+# Merges trusted automatic pull requests once every required check passed,
+# then starts release.yml (which only publishes when the version changed).
+# Trusted = branch in this repository AND one of:
+#   claude[bot]      on claude/...     with the `autofix` label (only added by claude-issue.yml)
+#   dependabot[bot]  on dependabot/... (GitHub Action version updates)
+#   github-actions   on auto/...       (update-controller-db.yml)
+# Claude pull requests that touch .github/ are never merged automatically.
+name: Auto-merge
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: automerge
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+  issues: write
+
+jobs:
+  merge:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Merge ready pull requests
+        run: |
+          set -euo pipefail
+          merged=0
+          for row in $(gh pr list --state open --base main --limit 50 \
+              --json number,author,headRefName,headRefOid,isCrossRepository,isDraft,labels \
+              --jq '.[] | @base64'); do
+            pr() { echo "$row" | base64 -d | jq -r "$1"; }
+            n=$(pr .number); author=$(pr .author.login); ref=$(pr .headRefName); sha=$(pr .headRefOid)
+            labels=$(pr '[.labels[].name] | join(",")')
+            [ "$(pr .isCrossRepository)" = false ] && [ "$(pr .isDraft)" = false ] || continue
+            case "$author|$ref" in
+              app/claude\|claude/*|claude\|claude/*|claude\[bot\]\|claude/*)
+                case ",$labels," in *,autofix,*) ;; *) continue ;; esac
+                if gh pr diff "$n" --name-only | grep -q '^\.github/'; then
+                  case ",$labels," in *,needs-review,*) ;; *)
+                    gh pr edit "$n" --add-label needs-review
+                    gh pr comment "$n" --body "This changes \`.github/\`, so it is not merged automatically. Please review it." ;;
+                  esac
+                  continue
+                fi ;;
+              app/dependabot\|dependabot/*|dependabot\[bot\]\|dependabot/*) ;;
+              app/github-actions\|auto/*|github-actions\[bot\]\|auto/*) ;;
+              *) continue ;;
+            esac
+            states=$(gh pr checks "$n" --required --json state --jq '[.[].state] | unique | join(",")' || true)
+            echo "PR #$n ($author, $ref): required checks = ${states:-none}"
+            case "$states" in
+              SUCCESS)
+                gh pr merge "$n" --squash --delete-branch --match-head-commit "$sha" && merged=1 ;;
+              *FAILURE*|*ERROR*|*CANCELLED*|*TIMED_OUT*)
+                case ",$labels," in *,needs-attention,*) ;; *)
+                  gh pr edit "$n" --add-label needs-attention
+                  gh pr comment "$n" --body "CI failed, so this was not merged. @${{ github.repository_owner }} can reply \`@claude CI failed, please fix\` to have Claude repair it." ;;
+                esac ;;
+            esac
+          done
+          if [ "$merged" = 1 ]; then
+            gh workflow run release.yml --ref main
+          fi

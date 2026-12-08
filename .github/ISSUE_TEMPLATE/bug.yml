@@ -1,0 +1,33 @@
+name: Something doesn't work
+description: A controller, button, the keyboard or the installer misbehaves
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: controller
+    attributes:
+      label: Controller
+      description: Model and how it is connected (USB, Bluetooth, dongle)
+      placeholder: e.g. Xbox Series controller over Bluetooth
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and desktop
+      placeholder: e.g. Arch Linux, KDE Plasma 6.6 Wayland / Windows 11 24H2
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Linux: `journalctl --user -u desktop-pad -n 100 --no-pager`
+        Windows: `%LOCALAPPDATA%\desktop-pad\desktop-pad.log`
+      render: text

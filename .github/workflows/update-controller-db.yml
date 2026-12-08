@@ -1,0 +1,46 @@
+# Weekly: refresh the community controller database. If it changed, open a
+# pull request with a patch version bump; automerge.yml merges it after CI
+# and release.yml publishes the new version.
+name: Update controller database
+on:
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the latest database
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/mdqinc/SDL_GameControllerDB/master/gamecontrollerdb.txt \
+            -o desktop_pad/data/gamecontrollerdb.txt
+          # sanity check: still a real mapping file
+          test "$(grep -c ',platform:Linux,' desktop_pad/data/gamecontrollerdb.txt)" -gt 300
+          test "$(grep -c ',platform:Windows,' desktop_pad/data/gamecontrollerdb.txt)" -gt 300
+      - name: Open a pull request if it changed
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then echo "no change"; exit 0; fi
+          branch=auto/controller-db-$(date +%Y%m%d)
+          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then echo "already open"; exit 0; fi
+          python3 tools/bump_version.py
+          v=$(python3 -c 'import desktop_pad; print(desktop_pad.__version__)')
+          added=$(git diff -U0 desktop_pad/data/gamecontrollerdb.txt | grep -c '^+[0-9a-f]' || true)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git commit -qam "Update controller database ($added new or changed mappings), $v"
+          git push -q origin "$branch"
+          gh pr create --base main --head "$branch" --title "Update controller database ($v)" \
+            --body "Weekly refresh from SDL_GameControllerDB: $added new or changed mappings. Merged automatically when CI passes."
+          # Pushes made with this workflow's token do not start CI by themselves.
+          gh workflow run ci.yml --ref "$branch"

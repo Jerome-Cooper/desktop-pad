@@ -1,0 +1,10 @@
+name: Idea or request
+description: Suggest a feature or a different default
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+    validations:
+      required: true

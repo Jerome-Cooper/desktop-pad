@@ -60,7 +60,13 @@ jobs:
             echo "PR #$n ($author, $ref): required checks = ${states:-none}"
             case "$states" in
               SUCCESS)
-                gh pr merge "$n" --squash --delete-branch --match-head-commit "$sha" && merged=1 ;;
+                if gh pr merge "$n" --squash --delete-branch --match-head-commit "$sha"; then
+                  merged=1
+                  # GitHub does not auto-close "Fixes #N" issues for merges made by a workflow.
+                  for i in $(gh pr view "$n" --json closingIssuesReferences --jq '.closingIssuesReferences[].number'); do
+                    gh issue close "$i" --comment "Fixed by #$n. It ships in the next release, published automatically in a few minutes." || true
+                  done
+                fi ;;
               *FAILURE*|*ERROR*|*CANCELLED*|*TIMED_OUT*)
                 case ",$labels," in *,needs-attention,*) ;; *)
                   gh pr edit "$n" --add-label needs-attention

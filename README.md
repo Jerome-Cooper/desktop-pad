@@ -30,7 +30,8 @@ once, and starts desktop-pad now and at every login. **Turn on your controller a
 Install the ready-built package from the latest release:
 
 ```sh
-sudo pacman -U https://github.com/Jerome-Cooper/desktop-pad/releases/latest/download/desktop-pad-latest-any.pkg.tar.zst
+curl -fLO https://github.com/Jerome-Cooper/desktop-pad/releases/latest/download/desktop-pad-latest-any.pkg.tar.zst
+sudo pacman -U ./desktop-pad-latest-any.pkg.tar.zst
 systemctl --user enable --now desktop-pad
 ```
 

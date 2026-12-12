@@ -25,7 +25,7 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: v
         run: |
           set -euo pipefail
@@ -52,10 +52,10 @@ jobs:
     if: needs.prepare.outputs.skip == 'false'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare.outputs.tag }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Build Windows app
@@ -96,7 +96,7 @@ jobs:
     steps:
       - name: Build tools
         run: pacman -Syu --noconfirm --needed base-devel git python-build python-installer python-setuptools python-wheel
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare.outputs.tag }}
       - name: Build the package from the tagged source on GitHub
@@ -123,6 +123,7 @@ jobs:
         with:
           name: arch
           path: out/
+          include-hidden-files: true
 
   publish:
     needs: [prepare, windows, arch]

@@ -15,7 +15,12 @@ IN_OPEN, IN_CLOSE_WRITE, IN_CLOSE_NOWRITE = 0x20, 0x08, 0x10
 # Processes that open controllers but are not games
 NOT_GAMES = {"kwin_wayland", "kwin_x11", "steam", "steamwebhelper", "gamepad-osk",
              "input-remapper", "input-remapper-", "antimicrox", "jstest-gtk", "evtest",
-             "gnome-shell", "Xwayland", "systemd-logind", "upowerd", "desktop-pad"}
+             "gnome-shell", "Xwayland", "systemd-logind", "upowerd", "desktop-pad",
+             # Web browsers open every controller for the web Gamepad API as soon as
+             # it is touched, even with no game page open.
+             "brave", "chrome", "chromium", "firefox", "librewolf", "floorp", "zen",
+             "waterfox", "vivaldi", "opera", "msedge", "thorium", "epiphany",
+             "falkon", "qutebrowser", "Isolated Web Co", "WebKitWebProces"}
 STEAM_VIRTUAL = ("28de", "11ff")      # Steam Input's virtual gamepad = a game is running
 
 

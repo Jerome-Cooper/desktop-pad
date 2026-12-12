@@ -25,9 +25,18 @@ def run_overlay(arg):
         overlay_gtk.main(opts)
 
 
+def banner():
+    import platform
+    names = {"Linux": "Linux", "Windows": "Windows", "Darwin": "macOS"}
+    system = platform.system()
+    return (f"desktop-pad {__version__} on {names.get(system, system or sys.platform)} "
+            f"(Python {platform.python_version()})")
+
+
 def selftest(out_png=None):
     """Checks that the native pieces load (SDL, controller DB, cairo) and renders
     one spiral frame. Does not touch the mouse or keyboard."""
+    print(banner(), flush=True)
     import cairo
     from . import render
     from .sdlpad import Controllers

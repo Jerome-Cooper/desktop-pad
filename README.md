@@ -30,7 +30,8 @@ once, and starts desktop-pad now and at every login. **Turn on your controller a
 Install the ready-built package from the latest release:
 
 ```sh
-sudo pacman -U https://github.com/Jerome-Cooper/desktop-pad/releases/download/v1.0.2/desktop-pad-1.0.2-1-any.pkg.tar.zst
+curl -fLO https://github.com/Jerome-Cooper/desktop-pad/releases/latest/download/desktop-pad-latest-any.pkg.tar.zst
+sudo pacman -U ./desktop-pad-latest-any.pkg.tar.zst
 systemctl --user enable --now desktop-pad
 ```
 
@@ -238,6 +239,17 @@ python3 tools/make_demo.py                 # regenerate docs/demo.gif
 ```
 
 Pull requests welcome, especially reports from real controllers and from Windows.
+
+### How this repository maintains itself
+
+* **Issues** get a reply from Claude asking for any missing details. When the maintainer adds the `approved` label,
+  Claude writes the fix and opens a pull request labelled `autofix`.
+* **Every pull request** is tested on Linux and Windows (unit tests, self-test, Windows build and installer).
+  `main` only accepts changes that pass.
+* **Automatic pull requests** (`autofix`, Dependabot, the weekly controller-database refresh) merge themselves when
+  the checks pass; anything touching the workflows waits for a human.
+* **Releases** publish themselves when a merged change bumps the version: Windows installer, portable zip and Arch
+  package.
 
 ## License
 

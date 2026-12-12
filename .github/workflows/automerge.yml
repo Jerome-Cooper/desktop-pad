@@ -64,19 +64,16 @@ jobs:
                 if [ "$behind" -gt 0 ]; then
                   # Branch protection refuses merges from a workflow while the branch is behind main.
                   echo "PR #$n is $behind commit(s) behind main: updating it first"
-                  case "$author" in
-                    *dependabot*) gh pr comment "$n" --body "@dependabot rebase" ;;
-                    *)
-                      if gh pr update-branch "$n"; then
-                        # Pushes made with this token do not start CI by themselves.
-                        gh workflow run ci.yml --ref "$ref"
-                      else
-                        case ",$labels," in *,needs-attention,*) ;; *)
-                          gh pr edit "$n" --add-label needs-attention
-                          gh pr comment "$n" --body "This branch is behind main and could not be updated automatically. Click **Update branch**; it merges itself after CI passes." ;;
-                        esac
-                      fi ;;
-                  esac
+                  # (Dependabot ignores "@dependabot rebase" from a workflow, so update it ourselves.)
+                  if gh pr update-branch "$n"; then
+                    # Pushes made with this token do not start CI by themselves.
+                    gh workflow run ci.yml --ref "$ref"
+                  else
+                    case ",$labels," in *,needs-attention,*) ;; *)
+                      gh pr edit "$n" --add-label needs-attention
+                      gh pr comment "$n" --body "This branch is behind main and could not be updated automatically. Click **Update branch**; it merges itself after CI passes." ;;
+                    esac
+                  fi
                   continue
                 fi
                 if gh pr merge "$n" --squash --delete-branch --match-head-commit "$sha"; then

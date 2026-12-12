@@ -129,7 +129,7 @@ jobs:
     needs: [prepare, windows, arch]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
       - name: Publish release
         uses: softprops/action-gh-release@v3
         with:

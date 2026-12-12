@@ -6,3 +6,9 @@ updates:
       interval: weekly
     commit-message:
       prefix: "CI"
+    # One pull request for all action updates: it merges minutes after it opens,
+    # so it rarely falls behind main (the workflow token can't update a branch
+    # that changes workflow files).
+    groups:
+      actions:
+        patterns: ["*"]

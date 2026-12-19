@@ -43,13 +43,119 @@ def controller_nodes(path, sysfs="/sys/class/input", dev="/dev"):
     return nodes
 
 
+class XWindows:
+    """Finds Steam's Big Picture window.
+
+    Steam is an X11 program, also on Wayland desktops, so the X server knows its
+    windows. This uses libxcb because Xlib ends the whole process when a window
+    or the server disappears; libxcb only returns an error."""
+
+    class Cookie(ctypes.Structure):
+        _fields_ = [("sequence", ctypes.c_uint)]
+
+    class Screens(ctypes.Structure):
+        _fields_ = [("data", ctypes.POINTER(ctypes.c_uint32)), ("rem", ctypes.c_int), ("index", ctypes.c_int)]
+
+    def __init__(self):
+        self.conn = None
+        self.retry_at = 0.0
+        try:
+            x = self.x = ctypes.CDLL("libxcb.so.1")
+        except OSError:
+            self.x = None
+            return
+        ptr, u8, u32 = ctypes.c_void_p, ctypes.c_uint8, ctypes.c_uint32
+        for name, res, args in (
+                ("xcb_connect", ptr, [ctypes.c_char_p, ptr]),
+                ("xcb_connection_has_error", ctypes.c_int, [ptr]),
+                ("xcb_disconnect", None, [ptr]),
+                ("xcb_get_setup", ptr, [ptr]),
+                ("xcb_setup_roots_iterator", self.Screens, [ptr]),
+                ("xcb_intern_atom", self.Cookie, [ptr, u8, ctypes.c_uint16, ctypes.c_char_p]),
+                ("xcb_intern_atom_reply", ptr, [ptr, self.Cookie, ptr]),
+                ("xcb_get_property", self.Cookie, [ptr, u8, u32, u32, u32, u32, u32]),
+                ("xcb_get_property_reply", ptr, [ptr, self.Cookie, ptr]),
+                ("xcb_get_property_value", ptr, [ptr]),
+                ("xcb_get_property_value_length", ctypes.c_int, [ptr])):
+            f = getattr(x, name)
+            f.restype, f.argtypes = res, args
+        _libc.free.argtypes = [ptr]
+
+    def close(self):
+        if self.conn:
+            self.x.xcb_disconnect(self.conn)
+        self.conn = None
+
+    def _connect(self):
+        if self.conn and not self.x.xcb_connection_has_error(self.conn):
+            return True
+        self.close()
+        if not self.x or not os.environ.get("DISPLAY") or time.monotonic() < self.retry_at:
+            return False
+        self.conn = self.x.xcb_connect(None, None)
+        if self.x.xcb_connection_has_error(self.conn):
+            self.close()
+            self.retry_at = time.monotonic() + 10
+            return False
+        self.root = self.x.xcb_setup_roots_iterator(self.x.xcb_get_setup(self.conn)).data[0]
+        self.atoms = {}
+        return True
+
+    def _atom(self, name):
+        if name not in self.atoms:
+            reply = self.x.xcb_intern_atom_reply(
+                self.conn, self.x.xcb_intern_atom(self.conn, 0, len(name), name.encode()), None)
+            if not reply:
+                return 0
+            self.atoms[name] = ctypes.cast(reply, ctypes.POINTER(ctypes.c_uint32))[2]
+            _libc.free(reply)
+        return self.atoms[name]
+
+    def prop(self, window, name):
+        """Raw bytes of a window property; empty if it, or the window, does not exist."""
+        reply = self.x.xcb_get_property_reply(
+            self.conn, self.x.xcb_get_property(self.conn, 0, window, self._atom(name), 0, 0, 4096), None)
+        if not reply:
+            return b""
+        data = ctypes.string_at(self.x.xcb_get_property_value(reply),
+                                self.x.xcb_get_property_value_length(reply))
+        _libc.free(reply)
+        return data
+
+    def ids(self, window, name):
+        data = self.prop(window, name)
+        return struct.unpack(f"={len(data) // 4}I", data[:len(data) // 4 * 4])
+
+    def is_steam(self, window):
+        return b"steam" in self.prop(window, "WM_CLASS").lower().split(b"\0")
+
+    def is_big_picture(self, window):
+        if not self.is_steam(window):
+            return False
+        title = (self.prop(window, "_NET_WM_NAME") or self.prop(window, "WM_NAME")).decode("utf-8", "replace")
+        # Some languages translate the name away; there, fullscreen has to do.
+        return ("Big Picture" in title.replace("\xa0", " ").replace("-", " ")
+                or self._atom("_NET_WM_STATE_FULLSCREEN") in self.ids(window, "_NET_WM_STATE"))
+
+    def big_picture(self):
+        """(Big Picture is open, one of Steam's own windows is in front)"""
+        if not self._connect():
+            return False, False
+        opened = any(self.is_big_picture(w) for w in self.ids(self.root, "_NET_CLIENT_LIST"))
+        return opened, opened and any(self.is_steam(w) for w in self.ids(self.root, "_NET_ACTIVE_WINDOW"))
+
+
 class GameWatch:
     """Notices when another program (a game) holds a controller open.
 
     inotify tells us *that* a controller node was opened or closed; a quick scan
     of /proc then tells us *who* holds it, ignoring ourselves, our helper
     processes and known non-games. A Steam Input virtual gamepad also counts as
-    a running game."""
+    a running game.
+
+    Steam itself holds every controller all the time, so that says nothing. It
+    only counts while Big Picture is in front, or is open behind a game that was
+    started from Steam (which may still be loading)."""
 
     def __init__(self, own_pids=lambda: set()):
         self.fd = _libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
@@ -60,6 +166,10 @@ class GameWatch:
         self.last_check = 0.0
         self.busy_since = None
         self.holders = set()
+        self.windows = XWindows()
+        self.windows_check = 0.0
+        self.steam = self.steam_game = False        # processes seen by the last scan
+        self.bp_open = self.bp_front = False
 
     @property
     def paths(self):
@@ -113,6 +223,7 @@ class GameWatch:
         holders = set()
         uid = os.getuid()
         paths = self.paths
+        self.steam = self.steam_game = False
         for pid in os.listdir("/proc"):
             if not pid.isdigit() or int(pid) in own:
                 continue
@@ -120,25 +231,44 @@ class GameWatch:
             try:
                 if os.stat(fd_dir).st_uid != uid:
                     continue
+                with open(f"/proc/{pid}/comm") as f:
+                    comm = f.read().strip()
+                self.steam |= comm == "steam"
+                self.steam_game |= comm == "reaper"         # Steam's parent process for each game
+                if any(comm.startswith(n) for n in NOT_GAMES):
+                    continue
                 fds = os.listdir(fd_dir)
             except OSError:
                 continue
             for fd in fds:
                 try:
                     if os.readlink(f"{fd_dir}/{fd}") in paths:
-                        with open(f"/proc/{pid}/comm") as f:
-                            comm = f.read().strip()
-                        if not any(comm.startswith(n) for n in NOT_GAMES):
-                            holders.add(f"{comm}[{pid}]")
+                        holders.add(f"{comm}[{pid}]")
                         break
                 except OSError:
                     continue
         return holders
 
+    def _check_big_picture(self, now):
+        if not self.steam:
+            self.bp_open = self.bp_front = False
+            self.windows.close()            # don't keep an otherwise unused Xwayland alive
+        elif now - self.windows_check >= 0.25:
+            self.windows_check = now
+            was_front = self.bp_front
+            self.bp_open, self.bp_front = self.windows.big_picture()
+            if was_front and not self.bp_front:
+                self.dirty = True           # find out now whether a game took its place
+
+    def in_big_picture(self):
+        return self.bp_front or (self.bp_open and self.steam_game)
+
     def game_active(self):
-        """Call ~every tick; cheap unless something changed. Debounced 1.5 s."""
+        """Call ~every tick; cheap unless something changed. Programs that hold the
+        controller are debounced by 1.5 s, Big Picture counts at once."""
         now = time.monotonic()
         self._drain()
+        self._check_big_picture(now)
         if self.dirty or (self.holders and now - self.last_check > 2) or now - self.last_check > 5:
             self.dirty = False
             self.last_check = now
@@ -147,12 +277,14 @@ class GameWatch:
                 self.holders.add("Steam Input")
         if self.holders:
             self.busy_since = self.busy_since or now
-            return now - self.busy_since >= 1.5
-        self.busy_since = None
-        return False
+        else:
+            self.busy_since = None
+        if self.in_big_picture():
+            return True
+        return self.busy_since is not None and now - self.busy_since >= 1.5
 
     def describe(self):
-        return ", ".join(sorted(self.holders))
+        return ", ".join(sorted(self.holders)) or ("Steam Big Picture" if self.in_big_picture() else "")
 
 
 def notify(msg, enabled=True):

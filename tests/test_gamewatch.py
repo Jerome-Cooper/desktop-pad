@@ -43,6 +43,64 @@ class GameWatchTest(unittest.TestCase):
             w.unwatch("/dev/input/event22")
             self.assertEqual(w.paths, set())
 
+    def steam(self, windows, front, game=False):
+        """A GameWatch that sees Steam running with these {id: (class, title, states)}."""
+        w = self.pl.GameWatch()
+        x = w.windows
+        props = {1: {"_NET_CLIENT_LIST": list(windows), "_NET_ACTIVE_WINDOW": [front]}}
+        for i, (cls, title, states) in windows.items():
+            props[i] = {"WM_CLASS": f"steamwebhelper\0{cls}\0".encode() if cls == "steam" else cls.encode(),
+                        "_NET_WM_NAME": title.encode(), "_NET_WM_STATE": states}
+        x.root = 1
+        x._connect = lambda: True
+        x._atom = lambda name: 99 if name == "_NET_WM_STATE_FULLSCREEN" else 0
+        x.prop = lambda win, name: props.get(win, {}).get(name, b"")
+        x.ids = lambda win, name: props.get(win, {}).get(name, [])
+        x.close = lambda: None
+        w.props = props
+
+        def scan():
+            w.steam, w.steam_game = True, game
+            return set()
+        w._scan = scan
+        w._steam_virtual_present = lambda: False
+        w.nodes["/dev/input/event22"] = {"/dev/input/event22"}
+        w.game_active()                     # the first scan finds Steam
+        w.windows_check = 0.0
+        return w
+
+    BIG = ("steam", "Steam Big Picture Mode", [])
+    OTHER = ("konsole", "Steam Big Picture Mode", [99])
+
+    def test_big_picture_in_front_pauses_at_once(self):
+        w = self.steam({5: self.BIG, 6: self.OTHER}, 5)
+        self.assertTrue(w.game_active())
+        self.assertEqual(w.describe(), "Steam Big Picture")
+
+    def test_big_picture_title_in_other_languages(self):
+        for title, states in (("Big-Picture-Modus", []), ("Modo Big\xa0Picture de Steam", []),
+                              ("Steamin televisiotila", [99])):
+            self.assertTrue(self.steam({5: ("steam", title, states)}, 5).game_active(), title)
+
+    def test_normal_steam_window_is_still_desktop(self):
+        self.assertFalse(self.steam({5: ("steam", "Steam", [])}, 5).game_active())
+
+    def test_only_steam_counts_as_big_picture(self):
+        self.assertFalse(self.steam({6: self.OTHER}, 6).game_active())
+
+    def test_leaving_big_picture_resumes(self):
+        w = self.steam({5: self.BIG, 6: self.OTHER}, 5)
+        self.assertTrue(w.game_active())
+        w.props[1]["_NET_ACTIVE_WINDOW"] = [6]
+        w.windows_check = 0.0
+        self.assertFalse(w.game_active())
+
+    def test_game_loading_from_big_picture_stays_paused(self):
+        self.assertTrue(self.steam({5: self.BIG, 7: ("steam_app_1", "Game", [])}, 7, game=True).game_active())
+
+    def test_game_started_from_the_desktop_is_not_big_picture(self):
+        self.assertFalse(self.steam({7: ("steam_app_1", "Game", [])}, 7, game=True).game_active())
+
 
 if __name__ == "__main__":
     unittest.main()

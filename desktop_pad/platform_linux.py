@@ -3,6 +3,7 @@ import ctypes
 import ctypes.util
 import errno
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -24,6 +25,24 @@ NOT_GAMES = {"kwin_wayland", "kwin_x11", "steam", "steamwebhelper", "gamepad-osk
 STEAM_VIRTUAL = ("28de", "11ff")      # Steam Input's virtual gamepad = a game is running
 
 
+def controller_nodes(path, sysfs="/sys/class/input", dev="/dev"):
+    """Every device node of the controller behind an event node.
+
+    The kernel offers one pad as /dev/input/eventN, /dev/input/jsN and
+    /dev/hidrawN. Proton and many SDL games only open the hidraw one."""
+    nodes = {path}
+    device = os.path.join(sysfs, os.path.basename(path), "device")
+    try:
+        nodes |= {f"{dev}/input/{n}" for n in os.listdir(device) if re.fullmatch(r"js\d+", n)}
+    except OSError:
+        pass
+    try:
+        nodes |= {f"{dev}/{n}" for n in os.listdir(os.path.join(device, "device", "hidraw"))}
+    except OSError:                     # not a HID device (e.g. xpad over USB)
+        pass
+    return nodes
+
+
 class GameWatch:
     """Notices when another program (a game) holds a controller open.
 
@@ -35,28 +54,35 @@ class GameWatch:
     def __init__(self, own_pids=lambda: set()):
         self.fd = _libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
         self.wd = {}
-        self.paths = set()
+        self.nodes = {}                 # event node -> all nodes of that controller
         self.own_pids = own_pids
         self.dirty = True
         self.last_check = 0.0
         self.busy_since = None
         self.holders = set()
 
+    @property
+    def paths(self):
+        return set().union(*self.nodes.values())
+
     def watch(self, path):
-        if not path or path in self.paths or not path.startswith("/dev/input/"):
+        if not path or path in self.nodes or not path.startswith("/dev/input/"):
             return
-        wd = _libc.inotify_add_watch(self.fd, path.encode(), IN_OPEN | IN_CLOSE_WRITE | IN_CLOSE_NOWRITE)
-        if wd >= 0:
-            self.wd[wd] = path
-            self.paths.add(path)
-            self.dirty = True
+        self.nodes[path] = controller_nodes(path)
+        for node in self.nodes[path]:
+            # A node we may not watch is still found by the periodic scan.
+            wd = _libc.inotify_add_watch(self.fd, node.encode(), IN_OPEN | IN_CLOSE_WRITE | IN_CLOSE_NOWRITE)
+            if wd >= 0:
+                self.wd[wd] = node
+        self.dirty = True
 
     def unwatch(self, path):
-        for wd, p in list(self.wd.items()):
-            if p == path:
+        gone = self.nodes.pop(path, set()) - self.paths
+        for wd, node in list(self.wd.items()):
+            if node in gone:
                 _libc.inotify_rm_watch(self.fd, wd)
                 del self.wd[wd]
-        self.paths.discard(path)
+        self.dirty = True
 
     def _drain(self):
         try:
@@ -86,6 +112,7 @@ class GameWatch:
         own = {os.getpid()} | set(self.own_pids())
         holders = set()
         uid = os.getuid()
+        paths = self.paths
         for pid in os.listdir("/proc"):
             if not pid.isdigit() or int(pid) in own:
                 continue
@@ -98,7 +125,7 @@ class GameWatch:
                 continue
             for fd in fds:
                 try:
-                    if os.readlink(f"{fd_dir}/{fd}") in self.paths:
+                    if os.readlink(f"{fd_dir}/{fd}") in paths:
                         with open(f"/proc/{pid}/comm") as f:
                             comm = f.read().strip()
                         if not any(comm.startswith(n) for n in NOT_GAMES):
@@ -115,7 +142,7 @@ class GameWatch:
         if self.dirty or (self.holders and now - self.last_check > 2) or now - self.last_check > 5:
             self.dirty = False
             self.last_check = now
-            self.holders = self._scan() if self.paths else set()
+            self.holders = self._scan() if self.nodes else set()
             if self._steam_virtual_present():
                 self.holders.add("Steam Input")
         if self.holders:

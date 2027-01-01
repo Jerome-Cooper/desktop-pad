@@ -1,7 +1,6 @@
 """Linux helpers: game detection, notifications, overlay launch, grid keyboard."""
 import ctypes
 import ctypes.util
-import errno
 import os
 import re
 import shutil
@@ -316,32 +315,33 @@ class GridKeyboard:
     """Optional grid keyboard: gamepad-osk (https://github.com/0x90shell/gamepad-osk).
 
     gamepad-osk reads a gamepad itself, so while it is open we forward the
-    controller to a standard-layout virtual pad that it reads."""
+    controller to a standard-layout virtual pad that it reads.
+
+    That pad exists only while the keyboard is open. Games count every gamepad
+    they find as a player, so one that is always there takes player 1's place."""
 
     def __init__(self):
-        from evdev import AbsInfo, UInput, ecodes as E
-        self.E = E
         self.available = bool(shutil.which("gamepad-osk"))
         self.visible = False
         self.proc = None
-        self.check_at = 0.0
-        if not self.available:
-            return
+        self.vpad = None
+
+    def _make_pad(self):
+        from evdev import AbsInfo, UInput, ecodes as E
+        self.E = E
         stick = AbsInfo(0, -32768, 32767, 16, 128, 0)
         trig = AbsInfo(0, 0, 255, 0, 0, 0)
         hat = AbsInfo(0, -1, 1, 0, 0, 0)
-        self.vpad = UInput({
+        self.BTN = {"a": E.BTN_A, "b": E.BTN_B, "x": E.BTN_X, "y": E.BTN_Y, "lb": E.BTN_TL,
+                    "rb": E.BTN_TR, "back": E.BTN_SELECT, "start": E.BTN_START}
+        self.AX = {"lx": E.ABS_X, "ly": E.ABS_Y, "rx": E.ABS_RX, "ry": E.ABS_RY,
+                   "lt": E.ABS_Z, "rt": E.ABS_RZ}
+        return UInput({
             E.EV_KEY: [E.BTN_A, E.BTN_B, E.BTN_X, E.BTN_Y, E.BTN_TL, E.BTN_TR, E.BTN_TL2,
                        E.BTN_TR2, E.BTN_SELECT, E.BTN_START, E.BTN_MODE, E.BTN_THUMBL, E.BTN_THUMBR],
             E.EV_ABS: [(E.ABS_X, stick), (E.ABS_Y, stick), (E.ABS_RX, stick), (E.ABS_RY, stick),
                        (E.ABS_Z, trig), (E.ABS_RZ, trig), (E.ABS_HAT0X, hat), (E.ABS_HAT0Y, hat)],
         }, name="Desktop Pad OSK Gamepad", vendor=0x1209, product=0x5044, bustype=E.BUS_VIRTUAL)
-        self.path = self.vpad.device.path
-        self.BTN = {"a": E.BTN_A, "b": E.BTN_B, "x": E.BTN_X, "y": E.BTN_Y, "lb": E.BTN_TL,
-                    "rb": E.BTN_TR, "back": E.BTN_SELECT, "start": E.BTN_START}
-        self.AX = {"lx": E.ABS_X, "ly": E.ABS_Y, "rx": E.ABS_RX, "ry": E.ABS_RY,
-                   "lt": E.ABS_Z, "rt": E.ABS_RZ}
-        self.hat = {"x": 0, "y": 0}
 
     def pid(self):
         return self.proc.pid if self.proc and self.proc.poll() is None else None
@@ -349,15 +349,40 @@ class GridKeyboard:
     def toggle(self):
         if not self.available:
             return False
-        if not self.pid():
-            self.proc = subprocess.Popen(["gamepad-osk", "--daemon", "--device", self.path])
-            time.sleep(0.5)
-        subprocess.run(["gamepad-osk", "--toggle"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.visible = not self.visible
-        self.check_at = time.monotonic() + 1.0
+        if self.visible:
+            self.hide()
+        else:
+            self.show()
         return True
 
+    def show(self):
+        self._stop()                    # a keyboard that is still closing
+        try:
+            self.vpad = self._make_pad()
+            path = self.vpad.device.path
+            until = time.monotonic() + 1.0
+            while not os.access(path, os.R_OK) and time.monotonic() < until:
+                time.sleep(0.01)        # udev has not given us access yet
+            # Without --daemon it opens at once and exits when it is closed.
+            self.proc = subprocess.Popen(["gamepad-osk", "--device", path])
+        except Exception as e:           # evdev has its own error types too
+            print(f"grid keyboard: {e}", file=sys.stderr, flush=True)
+            self.hide()
+            return
+        self.visible = True
+
+    def hide(self):
+        """Closes the keyboard and removes the virtual pad."""
+        self.visible = False
+        if self.pid():
+            self.proc.terminate()
+        if self.vpad:
+            self.vpad.close()
+            self.vpad = None
+
     def forward(self, ev):
+        if not self.vpad:
+            return
         E = self.E
         if ev[0] == "button":
             name, down = ev[1], ev[2]
@@ -366,7 +391,6 @@ class GridKeyboard:
             elif name in ("left", "right", "up", "down"):
                 axis = "x" if name in ("left", "right") else "y"
                 val = (-1 if name in ("left", "up") else 1) if down else 0
-                self.hat[axis] = val
                 self.vpad.write(E.EV_ABS, E.ABS_HAT0X if axis == "x" else E.ABS_HAT0Y, val)
             else:
                 return
@@ -380,29 +404,19 @@ class GridKeyboard:
         self.vpad.syn()
 
     def still_visible(self):
-        """gamepad-osk grabs its device while shown; probe that once a second."""
-        if not self.visible or time.monotonic() < self.check_at:
-            return self.visible
-        self.check_at = time.monotonic() + 1.0
-        import evdev
-        try:
-            d = evdev.InputDevice(self.path)
-        except OSError:
-            return self.visible
-        try:
-            d.grab()
-            d.ungrab()
-            self.visible = False
-        except OSError as e:
-            self.visible = e.errno == errno.EBUSY
-        finally:
-            d.close()
+        """gamepad-osk exits when it is closed with its own button."""
+        if self.visible and not self.pid():
+            self.hide()
         return self.visible
 
-    def close(self):
-        if self.pid():
-            self.proc.terminate()
+    def _stop(self):
+        self.hide()
+        if self.proc:
             try:
                 self.proc.wait(2)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
+                self.proc.wait()
+
+    def close(self):
+        self._stop()

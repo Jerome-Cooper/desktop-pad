@@ -185,7 +185,7 @@ class Core:
                 return
             self.grid.forward(ev)
             if ev[0] == "button" and ev[1] == "b" and not ev[2]:
-                self.grid.visible = False      # B hides gamepad-osk
+                self.grid.hide()               # B closes gamepad-osk
         else:
             self.desktop_event(ev)
 

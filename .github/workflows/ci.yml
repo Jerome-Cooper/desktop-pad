@@ -24,7 +24,7 @@ jobs:
           python3 -m venv --system-site-packages venv
           venv/bin/pip install build
           venv/bin/python -m build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux-selftest-frame
           path: frame.png
@@ -64,7 +64,7 @@ jobs:
           Start-Sleep 3
           if (Test-Path "$app\desktop-pad.exe") { throw 'uninstall left the app behind' }
           Write-Host 'installer ok'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-pad-windows-x64
           path: |

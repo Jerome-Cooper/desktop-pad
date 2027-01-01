@@ -113,8 +113,9 @@ are typing in, so you always see what you wrote.
 ### Games
 
 desktop-pad gets out of the way when you play: it pauses while a game is using the controller (Linux) or while a
-fullscreen app is in front (Windows), and resumes afterwards. You can always hold **Home / Guide / PS** for a
-second to switch it off and on yourself.
+fullscreen app is in front (Windows), and resumes afterwards. It also pauses while Steam's **Big Picture** is in
+front, so there the controller is only a controller. You can always hold **Home / Guide / PS** for a second to
+switch it off and on yourself.
 
 ---
 
@@ -224,7 +225,8 @@ Arch package: `sudo pacman -R desktop-pad`.
   that never takes keyboard focus. Windows: a click-through, non-activating layered window.
 * **Text preview:** AT-SPI on Linux, UI Automation on Windows.
 * **Game detection:** Linux watches the controller device with inotify and checks which program opened it (and
-  notices Steam Input's virtual pad). Windows looks for a fullscreen window in front.
+  notices Steam Input's virtual pad). Steam always holds the controller, so its Big Picture window is found through
+  X11/Xwayland instead. Windows looks for a fullscreen window in front.
 
 ## Development
 

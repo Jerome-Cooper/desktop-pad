@@ -30,7 +30,8 @@ class GameWatchTest(unittest.TestCase):
     def test_game_holding_only_hidraw_is_found(self):
         with tempfile.NamedTemporaryFile() as hidraw:
             w = self.pl.GameWatch()
-            w.nodes["/dev/input/event22"] = {"/dev/input/event22", hidraw.name}
+            event = "/dev/input/event-test"      # a real node may be open in some other program
+            w.nodes[event] = {event, hidraw.name}
             self.assertEqual(w._scan(), set())
             game = subprocess.Popen([sys.executable, "-c",
                                      f"f = open({hidraw.name!r}); print('open', flush=True); input()"],
@@ -40,7 +41,7 @@ class GameWatchTest(unittest.TestCase):
                 self.assertTrue(any(h.endswith(f"[{game.pid}]") for h in w._scan()))
             finally:
                 game.communicate(b"\n")
-            w.unwatch("/dev/input/event22")
+            w.unwatch(event)
             self.assertEqual(w.paths, set())
 
     def steam(self, windows, front, game=False):
